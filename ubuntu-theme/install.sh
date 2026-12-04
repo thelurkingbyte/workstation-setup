@@ -43,7 +43,7 @@ WALLPAPER_NAME="${WALLPAPER_NAME,,}"
 log "Installing required packages..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y sddm curl ca-certificates fonts-redhat-fonts qt6-svg qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick-virtualkeyboard qml6-module-qtmultimedia
+apt-get install -y sddm curl ca-certificates qt6-svg qt6-virtualkeyboard qt6-multimedia qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtquick-virtualkeyboard qml6-module-qtmultimedia
 
 log "Downloading SilentSDDM source..."
 curl -fL --retry 3 "$REPO_URL" -o "$TMP_DIR/silentsddm.tar.gz"
@@ -62,9 +62,63 @@ cp -- "$SELECTED_WALLPAPER" "$TMP_DIR/source/backgrounds/$WALLPAPER_NAME"
 sed -i -E "s|^([[:space:]]*background[[:space:]]*=[[:space:]]*).*$|\1\"$WALLPAPER_NAME\"|" "$TMP_DIR/source/configs/default.conf"
 
 # Ensure the theme always loads the one retained configuration.
-if ! grep -q '^ConfigFile=configs/default.conf$' "$TMP_DIR/source/metadata.desktop"; then
+if ! grep -q '^ConfigFile=configs/default.conf
+
+log "Backing up existing SDDM configuration..."
+mkdir -p "$BACKUP_DIR"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+if [[ -d "$THEME_DIR" ]]; then
+  cp -a "$THEME_DIR" "$BACKUP_DIR/silent-theme-$STAMP"
+fi
+if [[ -f "$SDDM_CONF" ]]; then
+  cp -a "$SDDM_CONF" "$BACKUP_DIR/sddm.conf-$STAMP"
+fi
+
+log "Installing the theme..."
+install -d "$THEME_DIR"
+cp -a "$TMP_DIR/source/." "$THEME_DIR/"
+# SilentSDDM uses the bundled Red Hat typefaces; install both static and variable families.
+install -d /usr/share/fonts/redhat /usr/share/fonts/redhat-vf
+cp -a "$THEME_DIR/fonts/redhat/." /usr/share/fonts/redhat/
+cp -a "$THEME_DIR/fonts/redhat-vf/." /usr/share/fonts/redhat-vf/
+fc-cache -f >/dev/null 2>&1 || true
+ROLLBACK_NEEDED=1
+
+# Use the SDDM drop-in directory rather than destructively replacing an
+# administrator's existing /etc/sddm.conf.
+install -d /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-workstation-theme.conf <<EOF
+[Theme]
+Current=$THEME_NAME
+
+[General]
+InputMethod=qtvirtualkeyboard
+GreeterEnvironment=QML2_IMPORT_PATH=$THEME_DIR/components/,QT_IM_MODULE=qtvirtualkeyboard
+EOF
+
+log "Applying the same wallpaper to GNOME..."
+GNOME_ENV=(env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$USER_ID/bus" XDG_RUNTIME_DIR="/run/user/$USER_ID")
+if [[ -S "/run/user/$USER_ID/bus" ]] && command -v gsettings >/dev/null; then
+  runuser -u "$SUDO_USER" -- "${GNOME_ENV[@]}" gsettings set org.gnome.desktop.background picture-uri "file://$THEME_DIR/backgrounds/$WALLPAPER_NAME"
+  runuser -u "$SUDO_USER" -- "${GNOME_ENV[@]}" gsettings set org.gnome.desktop.background picture-uri-dark "file://$THEME_DIR/backgrounds/$WALLPAPER_NAME" || true
+  runuser -u "$SUDO_USER" -- "${GNOME_ENV[@]}" gsettings set org.gnome.desktop.background picture-options 'zoom' || true
+else
+  log "No active GNOME session bus found; SDDM is configured, but GNOME wallpaper was not changed."
+fi
+
+log "Validating SDDM configuration..."
+if command -v sddm >/dev/null; then
+  sddm --example-config >/dev/null 2>&1 || true
+fi
+
+log "Done. Selected wallpaper: $SELECTED_WALLPAPER"
+log "SDDM will use the theme at next login. Reboot or restart SDDM only when you are ready to end the current graphical session."
+log "Backups: $BACKUP_DIR"
+ "$TMP_DIR/source/metadata.desktop"; then
   sed -i -E 's|^ConfigFile=.*$|ConfigFile=configs/default.conf|' "$TMP_DIR/source/metadata.desktop"
 fi
+# The upstream screenshot was in docs/, which is intentionally omitted.
+sed -i '/^Screenshot=/d' "$TMP_DIR/source/metadata.desktop"
 
 log "Backing up existing SDDM configuration..."
 mkdir -p "$BACKUP_DIR"
