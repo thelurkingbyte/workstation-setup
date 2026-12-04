@@ -6,6 +6,7 @@ Setup guides for a dual-boot Windows 11 and Ubuntu workstation configured for Ta
 
 - [Windows 11 Setup](windows.md)
 - [Ubuntu Setup](ubuntu.md)
+- [Ubuntu Theme (SilentSDDM)](ubuntu-theme/README.md)
 
 ## Target Hardware
 
