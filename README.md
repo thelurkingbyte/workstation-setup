@@ -5,6 +5,7 @@ Setup guides for a dual-boot Windows 11 and Ubuntu workstation configured for Ta
 ## Guides
 
 - [Windows 11 Setup](windows.md)
+- [Windows Emulation & DualSense Streaming](windows-emulation.md)
 - [Ubuntu Setup](ubuntu.md)
 - [Ubuntu Theme (SilentSDDM)](ubuntu-theme/README.md)
 
